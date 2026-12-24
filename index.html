@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#3a2415" />
+    <title>可丽饼大作战 · Crepe Rush</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧇</text></svg>" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="hud">
+        <div class="hud-pill" id="timerPill">⏱ <b id="timerText">90</b></div>
+        <div class="hud-pill coins">🪙 <b id="coinText">0</b></div>
+        <div class="hud-pill" id="comboPill">🔥 连击 <b id="comboText">0</b></div>
+        <div class="hud-pill hearts" id="heartText">❤️❤️❤️</div>
+        <button class="hud-pill guide-hud-btn" id="guideHudBtn" type="button">？指南</button>
+      </header>
+
+      <section id="orders" aria-label="订单"></section>
+      <div id="hintBar">点下方「开始营业」开始忙活！</div>
+
+      <footer id="tray">
+        <button id="trashBtn" class="tray-btn trash" type="button">🗑️<span>丢弃</span></button>
+        <div id="ingredients"></div>
+      </footer>
+
+      <main id="stage">
+        <div id="banner" hidden></div>
+        <div id="floats"></div>
+      </main>
+
+      <div id="startOverlay" class="overlay">
+        <div class="card">
+          <div class="logo">🧇</div>
+          <h1>可丽饼大作战</h1>
+          <p class="sub">CREPE RUSH · 90 秒高压营业</p>
+          <div class="howto">
+            <div><b>👆 点锅</b><span>倒面糊</span></div>
+            <div><b>✨ 金黄时点饼</b><span>完美翻面</span></div>
+            <div><b>🍫 拖配料</b><span>加馅料</span></div>
+            <div><b>👆 滑动</b><span>折成三角筒</span></div>
+          </div>
+          <p class="warn">⚠️ 别让可丽饼烧糊，别让顾客等太久！</p>
+          <button id="guideMenuBtn" class="ghost" type="button">📖 新手指南（可练习操作）</button>
+          <div class="single-day">🏪 就这一天 · 3 口锅 · 比谁挣得多</div>
+          <button id="startBtn" class="primary" type="button">🔥 开始营业</button>
+          <p id="bestText" class="best"></p>
+        </div>
+      </div>
+
+      <div id="endOverlay" class="overlay" hidden>
+        <div class="card">
+          <div class="logo" id="endEmoji">🌟</div>
+          <h1 id="endTitle">打烊啦！</h1>
+          <div id="rankBadge" class="rank-badge">🌱 新手摊主</div>
+          <p id="endStats" class="stats"></p>
+          <button id="againBtn" class="primary" type="button">再来一局</button>
+          <button id="menuBtn" class="ghost" type="button">返回菜单</button>
+        </div>
+      </div>
+
+      <div id="spotlight" hidden></div>
+      <div id="dragGhost" hidden></div>
+
+      <div id="guideOverlay" class="overlay" hidden>
+        <div class="card guide-card">
+          <div class="logo guide-logo">📖</div>
+          <h1>新手指南</h1>
+          <p class="sub">跟着下面 6 步，90 秒当大厨</p>
+          <ol class="guide-steps">
+            <li><b>👆 点锅倒面糊</b><span>点一口空锅，可丽饼开始煎制，颜色由白变金黄。</span></li>
+            <li><b>✨ 摊饼翻面</b><span>点锅倒糊，面糊会慢慢摊开；锅边亮起<b>金色光圈</b>时点饼翻面，约有 2 秒窗口！太早太晚都会影响口感；光圈变红就是要糊了。</span></li>
+            <li><b>🍫 摊好后加馅料</b><span>翻面把饼摊好后，再按订单图标把配料拖到饼面上方靠边排成一排（图标会浮在指尖上方不挡视线）；也可先点选配料，再点锅面添加。没摊好饼是加不了馅的哦。</span></li>
+            <li><b>👆 滑动折成三角筒</b><span>第二面煎熟、馅料加好后，在饼上<b>滑动</b>，饼会卷成三角甜筒装进纸筒，馅料露在筒口，准备出餐。</span></li>
+            <li><b>✅ 点单出餐</b><span>点上方对应的<b>顾客订单</b>。耐心条越满小费越多；完美翻面 +3 金币，连续出餐叠连击奖励。</span></li>
+            <li><b>⚠️ 避坑小贴士</b><span>做错的饼把饼拖到左上角🗑️垃圾桶松手扔掉（也可先点垃圾桶再点那口锅，冒烟烧糊直接点锅丢弃）；顾客等太久会走人扣 ❤️；💎 VIP 单双倍小费但耐心减半；42 秒后「午休人潮」来袭，优先救最紧急的那口锅！</span></li>
+          </ol>
+          <button id="practiceBtn" class="primary" type="button">🎓 开始互动练习</button>
+          <button id="guideCloseBtn" class="ghost" type="button">知道了</button>
+          <button id="guideExitBtn" class="ghost danger-ghost" type="button" hidden>退出练习，回菜单</button>
+        </div>
+      </div>
+
+      <div id="trainingDoneOverlay" class="overlay" hidden>
+        <div class="card">
+          <div class="logo">🎓</div>
+          <h1>练习完成！</h1>
+          <p class="sub">你已经会做可丽饼啦</p>
+          <p class="stats">倒面糊 → 金窗翻面 → 加配料 → 折叠 → 出餐 🧇✨\n正式营业每局 90 秒，手忙脚乱才是乐趣！</p>
+          <button id="trainingStartBtn" class="primary" type="button">🔥 开始营业</button>
+          <button id="trainingMenuBtn" class="ghost" type="button">返回菜单</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
