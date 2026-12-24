@@ -32,12 +32,11 @@ const RECIPES: Recipe[] = [
 ]
 const RECIPE_MAP = new Map(RECIPES.map((r) => [r.id, r]))
 
-/* 单日营业：只有一天，目标是 90 秒内挣最多的钱（配方与 VIP 随营业时间逐步解锁） */
+/* 单日营业：无时间限制，口碑耗尽才打烊（配方与 VIP 随营业时间逐步解锁） */
 const DAY_CONFIG: Level = {
   name: '今日营业', desc: '3口锅', activePans: 3, spawn: 12, patience: 38,
 }
 
-const GAME_LEN = 90
 const PAN_X = [-2.7, 0, 2.7]
 const PAN_Z = 0.55
 
@@ -726,27 +725,31 @@ let orderSeq = 0
 
 type GamePhase = 'menu' | 'playing' | 'ended'
 let phase: GamePhase = 'menu'
-let coins = 0, hearts = 3, combo = 0, maxCombo = 0, servedCount = 0, perfectCount = 0
-let timeLeft = GAME_LEN, elapsed = 0
-let spawnTimer = 1, rushUntil = -1, rushAnnounced = false
+let coins = 0, hearts = 5, combo = 0, maxCombo = 0, servedCount = 0, perfectCount = 0
+let elapsed = 0
+let spawnTimer = 1, rushUntil = -1, nextRushAt = 42
 let trashArmed = false
 let selectedIng: IngredientId | null = null
 let firstSpawnDone = false
-let lastWholeSec = -1
 let sizzleShown = -1
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
 const level = () => DAY_CONFIG
 
+function formatElapsed(sec: number) {
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
 function updateHUD() {
-  timerText.textContent = training ? '∞' : String(Math.max(0, Math.ceil(timeLeft)))
+  timerText.textContent = training ? '∞' : formatElapsed(elapsed)
   coinText.textContent = String(coins)
   comboText.textContent = String(combo)
   comboPill.classList.toggle('hot', combo >= 3)
-  heartText.textContent = hearts > 0 ? '❤️'.repeat(hearts) + '🖤'.repeat(3 - hearts) : '🖤🖤🖤'
-  timerPill.classList.toggle('danger', phase === 'playing' && timeLeft <= 10)
+  heartText.textContent = '★'.repeat(Math.max(0, hearts)) + '☆'.repeat(Math.max(0, 5 - hearts))
+  timerPill.classList.toggle('danger', phase === 'playing' && hearts === 1)
 }
-
 function resetPan(i: number) {
   const p = pans[i]
   p.stage = 'empty'; p.t = 0; p.perfect = false; p.toppings.clear()
@@ -938,9 +941,9 @@ function startTraining() {
   audio.ensure()
   training = true; paused = false; trainingStage2 = false
   phase = 'playing'
-  coins = 0; hearts = 3; combo = 0; maxCombo = 0; servedCount = 0; perfectCount = 0
-  timeLeft = GAME_LEN; elapsed = 0
-  spawnTimer = 999; rushUntil = -1; rushAnnounced = false
+  coins = 0; hearts = 5; combo = 0; maxCombo = 0; servedCount = 0; perfectCount = 0
+  elapsed = 0
+  spawnTimer = 999; rushUntil = -1; nextRushAt = 42
   trashArmed = false; trashBtn.classList.remove('armed')
   clearSelectedIng()
   sizzleShown = -1
@@ -1103,7 +1106,7 @@ function expireOrder(order: Order) {
   const r = stageEl.getBoundingClientRect()
   spawnFloat('💢 顾客走了！口碑 -1', r.width / 2, 40, '#fca5a5')
   updateHUD()
-  if (hearts <= 0) endGame(false)
+  if (hearts <= 0) endGame()
   else refreshHint()
 }
 
@@ -1347,13 +1350,12 @@ function startGame() {
   audio.ensure()
   training = false; paused = false; spotlightEl.hidden = true
   phase = 'playing'
-  coins = 0; hearts = 3; combo = 0; maxCombo = 0; servedCount = 0; perfectCount = 0
-  timeLeft = GAME_LEN; elapsed = 0
-  spawnTimer = 6; rushUntil = -1; rushAnnounced = false
+  coins = 0; hearts = 5; combo = 0; maxCombo = 0; servedCount = 0; perfectCount = 0
+  elapsed = 0
+  spawnTimer = 6; rushUntil = -1; nextRushAt = 42
   trashArmed = false; trashBtn.classList.remove('armed')
   clearSelectedIng()
   firstSpawnDone = false
-  lastWholeSec = -1
   sizzleShown = -1
   orders.slice().forEach(removeOrder)
   pans.forEach((p, i) => {
@@ -1369,7 +1371,7 @@ function startGame() {
   firstSpawnDone = true
 }
 
-function endGame(completed: boolean) {
+function endGame() {
   if (phase === 'ended') return
   phase = 'ended'
   audio.setSizzle(0)
@@ -1384,16 +1386,13 @@ function endGame(completed: boolean) {
     : coins >= 40 ? '🌱 新手摊主'
     : '🐣 摊位学徒'
 
-  $('endEmoji').textContent = completed ? '🌟' : '💔'
-  $('endTitle').textContent = completed ? '打烊啦！今天辛苦了' : '口碑耗尽…'
+  $('endEmoji').textContent = '💔'
+  $('endTitle').textContent = '口碑耗尽…'
   $('rankBadge').textContent = rank
-  $('endStats').textContent = completed
-    ? `🪙 今日收入 ${coins} 金币${isRecord ? ' 🏆 新纪录！' : ''}\n🏆 历史最佳 ${saveData.best} 金币\n✅ 完成订单 ${servedCount} · ✨完美翻面 ${perfectCount}\n🔥 最高连击 ×${maxCombo}`
-    : `🪙 今日收入 ${coins} 金币${isRecord ? ' 🏆 新纪录！' : ''}\n🏆 历史最佳 ${saveData.best} 金币\n✅ 完成订单 ${servedCount} · ✨完美翻面 ${perfectCount}\n顾客都气跑啦…下次手脚再快点！`
+  $('endStats').textContent = `🪙 今日收入 ${coins} 金币${isRecord ? ' 🏆 新纪录！' : ''}\n🏆 历史最佳 ${saveData.best} 金币\n⏱ 营业时长 ${formatElapsed(elapsed)} · ✅ 完成订单 ${servedCount} · ✨完美翻面 ${perfectCount}\n🔥 最高连击 ×${maxCombo}\n顾客都气跑啦…下次手脚再快点！`
   endOverlay.hidden = false
-  if (completed) audio.fanfare()
-  else audio.expire()
-  vibrate(completed ? [40, 60, 40] : [80, 60, 80])
+  audio.expire()
+  vibrate([80, 60, 80])
 }
 
 $('startBtn').addEventListener('click', () => { audio.ensure(); audio.click(); startGame() })
@@ -1572,13 +1571,12 @@ function updateSizzleAudio() {
 function updateGame(dt: number) {
   if (training) { updateSizzleAudio(); updateHUD(); return }
   const lv = level()
-  timeLeft -= dt
   elapsed += dt
 
-  // 午休人潮
-  if (!rushAnnounced && elapsed >= 42) {
-    rushAnnounced = true
+  // 午休人潮（周期性来袭，撑得越久越忙）
+  if (elapsed >= nextRushAt) {
     rushUntil = elapsed + 18
+    nextRushAt += 60
     showBanner('🔥 午休人潮来了！')
     audio.burn()
     vibrate([40, 50, 40])
@@ -1608,14 +1606,6 @@ function updateGame(dt: number) {
   // 煎糊声强度
   updateSizzleAudio()
 
-  // 倒计时滴答
-  const whole = Math.ceil(timeLeft)
-  if (whole !== lastWholeSec) {
-    lastWholeSec = whole
-    if (whole <= 5 && whole > 0) audio.tick()
-  }
-
-  if (timeLeft <= 0) { timeLeft = 0; endGame(true) }
   updateHUD()
 }
 
