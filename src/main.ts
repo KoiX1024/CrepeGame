@@ -384,6 +384,8 @@ const MAT = {
   ham: new THREE.MeshStandardMaterial({ color: 0xf27d93, roughness: 0.55 }),
   cheese: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 }),
   paper: new THREE.MeshStandardMaterial({ color: 0xb08954, roughness: 0.95, side: THREE.DoubleSide }),
+  strawPale: new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.5 }),
+  bananaPale: new THREE.MeshStandardMaterial({ color: 0xf9ecc0, roughness: 0.65 }),
   bubble: new THREE.MeshStandardMaterial({ color: 0xfceed0, roughness: 0.9 }),
 }
 
@@ -462,10 +464,28 @@ interface PanVisual {
   anim: { kind: 'pour' | 'flip' | 'fold' | 'pop' | ''; t: number; dur: number }
 }
 
-/* 三角甜筒：饼卷成的圆锥 + 牛皮纸筒（成品见参考图） */
-const coneGeo = new THREE.CylinderGeometry(0.55, 0.06, 2.2, 26, 1, true)
-const coneRimGeo = new THREE.TorusGeometry(0.55, 0.035, 10, 32)
-const sleeveGeo = new THREE.CylinderGeometry(0.52, 0.2, 1.1, 26, 1, true)
+/* 三角甜筒成品（对照参考插图）：修长金黄锥体（顶点色渐变）+ 卷边缝线 + 深色尖头，不带纸筒 */
+const coneGeo = new THREE.CylinderGeometry(0.62, 0.03, 2.4, 26, 1, true)
+const coneRimGeo = new THREE.TorusGeometry(0.62, 0.04, 10, 32)
+{
+  const pos = coneGeo.attributes.position
+  const colors = new Float32Array(pos.count * 3)
+  const cBot = new THREE.Color(0x7a4a1c)
+  const cMid = new THREE.Color(0xb5722a)
+  const cTop = new THREE.Color(0xe3ac5f)
+  const tmp = new THREE.Color()
+  for (let i = 0; i < pos.count; i++) {
+    const h = (pos.getY(i) + 1.2) / 2.4
+    if (h < 0.5) tmp.copy(cBot).lerp(cMid, h * 2)
+    else tmp.copy(cMid).lerp(cTop, (h - 0.5) * 2)
+    colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b
+  }
+  coneGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+}
+const coneMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide })
+const rimMat = new THREE.MeshStandardMaterial({ color: 0xe3ac5f, roughness: 0.72, side: THREE.DoubleSide })
+const seamMat = new THREE.MeshStandardMaterial({ color: 0x9a6224, roughness: 0.8 })
+const tipMat = new THREE.MeshStandardMaterial({ color: 0x6b421c, roughness: 0.85 })
 
 /* 折成三角后、露在筒口的馅料（坐标为竖直圆锥时的局部坐标，筒口约 y=1.53） */
 function buildFoldedTopping(id: IngredientId): THREE.Group {
@@ -478,48 +498,57 @@ function buildFoldedTopping(id: IngredientId): THREE.Group {
       // 巧克力酱顺着筒身前端滴下来
       for (let i = 0; i < 5; i++) {
         const len = 0.34 + ((i * 37) % 3) * 0.1
-        const drip = add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.032, len, 10), MAT.choc), -0.36 + i * 0.18, 2.0, 0.48)
+        const drip = add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.032, len, 10), MAT.choc), -0.36 + i * 0.18, 2.2, 0.52)
         drip.rotation.x = 0.42
-        add(new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), MAT.choc), -0.36 + i * 0.18, 2.17, 0.52)
+        add(new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), MAT.choc), -0.36 + i * 0.18, 2.37, 0.56)
       }
       break
     }
     case 'cream': {
       ;[-0.38, -0.13, 0.13, 0.38].forEach((x, i) => {
-        const c1 = add(new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.22, 16), MAT.cream), x, 2.2, 0.38)
+        const c1 = add(new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.22, 16), MAT.cream), x, 2.4, 0.38)
         c1.rotation.x = 0.35; c1.rotation.y = i * 0.6
-        const tip = add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), MAT.cream), x, 2.34, 0.44)
+        const tip = add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), MAT.cream), x, 2.54, 0.44)
         tip.rotation.x = 0.35
       })
       break
     }
     case 'banana': {
-      ;[-0.26, 0.04, 0.32].forEach((x, i) => {
-        const s = add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.07, 14), MAT.banana), x, 2.18, 0.14)
-        s.rotation.x = 0.7; s.rotation.z = -0.3 + i * 0.3
+      // 大圆香蕉片（淡黄带芯点），探出筒口
+      ;[-0.34, 0.02, 0.38].forEach((x, i) => {
+        const s = add(new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.07, 18), MAT.bananaPale), x, 2.38, 0.18)
+        s.rotation.x = 0.85; s.rotation.z = -0.3 + i * 0.3
+        const dot = add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 10), MAT.choc), x, 2.42, 0.22)
+        dot.rotation.x = 0.85; dot.rotation.z = -0.3 + i * 0.3
       })
       break
     }
     case 'strawberry': {
-      ;[-0.36, 0, 0.36].forEach((x) => {
-        const b = add(new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.36, 14), MAT.straw), x, 2.36, -0.32)
-        b.rotation.x = -0.35
-        const tip = add(new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.1, 8), MAT.leaf), x, 2.54, -0.38)
-        tip.rotation.x = -0.35; tip.scale.y = 0.6
+      // 扇形草莓切片：红色外皮 + 粉色芯，呈扇形探出筒口（对照插图）
+      ;[-0.42, 0, 0.42].forEach((x, i) => {
+        const zRot = (i - 1) * 0.38
+        const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), MAT.straw), x, 2.52, -0.3)
+        b.scale.set(1.05, 1.3, 0.45)
+        b.rotation.set(-0.45, 0, zRot)
+        const inner = add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), MAT.strawPale), x, 2.52, -0.2)
+        inner.scale.set(0.7, 1.15, 0.4)
+        inner.rotation.set(-0.45, 0, zRot)
+        const tip = add(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.12, 8), MAT.leaf), x, 2.8, -0.38)
+        tip.rotation.set(-0.45, 0, zRot); tip.scale.y = 0.6
       })
       break
     }
     case 'ham': {
-      const h1 = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), MAT.ham), -0.34, 2.18, -0.1)
+      const h1 = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), MAT.ham), -0.34, 2.38, -0.1)
       h1.rotation.set(-0.3, 0.5, 0.15)
-      const h2 = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), MAT.ham), 0.34, 2.2, -0.06)
+      const h2 = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), MAT.ham), 0.34, 2.4, -0.06)
       h2.rotation.set(-0.25, -0.5, -0.1)
       break
     }
     case 'cheese': {
-      const c1 = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.3), MAT.cheese), -0.16, 2.24, 0.06)
+      const c1 = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.3), MAT.cheese), -0.16, 2.44, 0.06)
       c1.rotation.set(-0.4, 0.6, 0.1)
-      const c2 = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.3), MAT.cheese), 0.2, 2.22, 0.1)
+      const c2 = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.3), MAT.cheese), 0.2, 2.42, 0.1)
       c2.rotation.set(-0.35, -0.4, -0.08)
       break
     }
@@ -588,24 +617,36 @@ function makePanVisual(x: number, z: number, angle: number): PanVisual {
 
   // 三角甜筒成品：圆锥饼身 + 筒口卷边 + 牛皮纸筒，微微朝向镜头倾斜
   const foldedGroup = new THREE.Group()
-  const coneMesh = new THREE.Mesh(coneGeo, crepeMat)
-  coneMesh.position.y = 1.1
+  const coneMesh = new THREE.Mesh(coneGeo, coneMat)
+  coneMesh.position.y = 1.2
   coneMesh.castShadow = true; coneMesh.receiveShadow = true
-  const rimMesh = new THREE.Mesh(coneRimGeo, crepeMat)
+  const rimMesh = new THREE.Mesh(coneRimGeo, rimMat)
   rimMesh.rotation.x = Math.PI / 2
-  rimMesh.position.y = 2.2
+  rimMesh.position.y = 2.4
   rimMesh.castShadow = true
-  const sleeve = new THREE.Mesh(sleeveGeo, MAT.paper)
-  sleeve.position.y = 0.55
-  sleeve.castShadow = true; sleeve.receiveShadow = true
-  // 筒内阴影，避免筒口看起来像浅碗
+  // 筒内深处阴影（从筒口看进去压暗，避免像浅碗）
   const innerDisc = new THREE.Mesh(
-    new THREE.SphereGeometry(0.4, 20, 12),
-    new THREE.MeshStandardMaterial({ color: 0x7c4a1e, roughness: 1 }),
+    new THREE.SphereGeometry(0.3, 20, 12),
+    new THREE.MeshStandardMaterial({ color: 0x5d3a17, roughness: 1 }),
   )
   innerDisc.scale.y = 0.25
-  innerDisc.position.y = 1.05
-  foldedGroup.add(coneMesh, rimMesh, sleeve, innerDisc)
+  innerDisc.position.y = 0.7
+  // 卷边缝线：从筒口左前沿着锥面螺旋收向尖头（对照插图）
+  const seamPts: THREE.Vector3[] = []
+  for (let i = 0; i <= 8; i++) {
+    const f = i / 8
+    const y = 2.32 - 2.12 * f
+    const r = (0.02 + (y / 2.4) * 0.6) * 1.015
+    const th = 2.3 - 1.1 * f
+    seamPts.push(new THREE.Vector3(Math.cos(th) * r, y, Math.sin(th) * r))
+  }
+  const seamMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seamPts), 32, 0.03, 8), seamMat)
+  seamMesh.castShadow = true
+  // 深色小尖头
+  const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), tipMat)
+  tipMesh.scale.set(1, 1.5, 1)
+  tipMesh.position.y = 0.08
+  foldedGroup.add(coneMesh, rimMesh, innerDisc, seamMesh, tipMesh)
   foldedGroup.rotation.x = 0.1
   foldedGroup.visible = false
   crepeGroup.add(foldedGroup)
