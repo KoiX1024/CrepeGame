@@ -474,6 +474,7 @@ interface PanVisual {
   crepeGroup: THREE.Group
   flatMesh: THREE.Mesh
   foldedGroup: THREE.Group
+  finishedMesh: THREE.Mesh
   spreader: THREE.Group
   toppingGroup: THREE.Group
   bubbles: THREE.Group
@@ -485,111 +486,114 @@ interface PanVisual {
   anim: { kind: 'pour' | 'flip' | 'fold' | 'pop' | ''; t: number; dur: number }
 }
 
-/* 扁平三角成品（对照参考插图）：薄三角面片（顶点色渐变）+ 顶部弧形卷边 + 正面缝线 + 深色尖头 */
-const triShape = new THREE.Shape()
-triShape.moveTo(-0.72, 2.3)
-triShape.quadraticCurveTo(0, 2.48, 0.72, 2.3)
-triShape.quadraticCurveTo(0.4, 1.15, 0.03, 0.08)
-triShape.quadraticCurveTo(0, 0, -0.03, 0.08)
-triShape.quadraticCurveTo(-0.4, 1.15, -0.72, 2.3)
-const coneGeo = new THREE.ExtrudeGeometry(triShape, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2, curveSegments: 16 })
-coneGeo.translate(0, 0, -0.09)
-const rimCurve = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(-0.72, 2.3, 0),
-  new THREE.Vector3(-0.35, 2.43, 0),
-  new THREE.Vector3(0, 2.47, 0),
-  new THREE.Vector3(0.35, 2.43, 0),
-  new THREE.Vector3(0.72, 2.3, 0),
-])
-const coneRimGeo = new THREE.TubeGeometry(rimCurve, 24, 0.045, 10)
-{
-  const pos = coneGeo.attributes.position
-  const colors = new Float32Array(pos.count * 3)
-  const cBot = new THREE.Color(0x7a4a1c)
-  const cMid = new THREE.Color(0xb5722a)
-  const cTop = new THREE.Color(0xe3ac5f)
-  const tmp = new THREE.Color()
-  for (let i = 0; i < pos.count; i++) {
-    const h = Math.max(0, Math.min(1, pos.getY(i) / 2.4))
-    if (h < 0.5) tmp.copy(cBot).lerp(cMid, h * 2)
-    else tmp.copy(cMid).lerp(cTop, (h - 0.5) * 2)
-    colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b
-  }
-  coneGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+/* 成品 SVG（对照参考图）：按实际馅料动态合成，锅上展示与拖拽上餐共用同一张图等比例缩放 */
+function buildFinishedCrepeSVG(toppings: Iterable<IngredientId>): string {
+  const set = new Set(toppings)
+  const has = (id: IngredientId) => set.has(id)
+  const star = (x: number, y: number, sc = 1) =>
+    `<g transform="translate(${x} ${y}) scale(${sc})"><path d="M0,-17 L5,-5 L17,-5 L7,3 L11,14 L0,7 L-11,14 L-7,3 L-17,-5 L-5,-5 Z" fill="#eccb85" opacity="0.85"/><circle r="3.5" fill="#c9a45c"/></g>`
+  const banana = has('banana') ? `
+    <ellipse cx="150" cy="168" rx="80" ry="66" transform="rotate(-12 150 168)" fill="#f8ebc0" stroke="#e6cf9a" stroke-width="3"/>
+    <ellipse cx="288" cy="140" rx="70" ry="58" transform="rotate(6 288 140)" fill="#f8ebc0" stroke="#e6cf9a" stroke-width="3"/>
+    <ellipse cx="408" cy="168" rx="72" ry="60" transform="rotate(14 408 168)" fill="#f8ebc0" stroke="#e6cf9a" stroke-width="3"/>
+    ${star(150, 168)}${star(288, 140, 0.9)}${star(408, 168, 0.95)}` : ''
+  const strawberrySlice = (x: number, y: number, rot: number) => `
+    <g transform="translate(${x} ${y}) rotate(${rot})">
+      <path d="M0,-66 C36,-52 52,-8 42,30 C34,62 10,78 -3,74 C-30,66 -48,28 -44,-18 C-40,-46 -20,-62 0,-66 Z" fill="url(#straw)"/>
+      <path d="M0,-44 C22,-34 30,-2 24,22 C19,40 6,50 -1,47 C-18,42 -27,16 -24,-10 C-21,-28 -11,-40 0,-44 Z" fill="#ffb3ab" opacity="0.75"/>
+      <circle cx="-16" cy="-26" r="3" fill="#ffe3a3"/><circle cx="14" cy="-18" r="3" fill="#ffe3a3"/><circle cx="-8" cy="8" r="3" fill="#ffe3a3"/><circle cx="16" cy="20" r="3" fill="#ffe3a3"/><circle cx="-20" cy="24" r="3" fill="#ffe3a3"/>
+      <path d="M-12,-64 C-4,-74 12,-74 18,-62 C8,-56 -6,-56 -12,-64 Z" fill="#3da35d"/>
+    </g>`
+  const strawberry = has('strawberry') ? strawberrySlice(168, 158, -18) + strawberrySlice(288, 138, 0) + strawberrySlice(408, 162, 20) : ''
+  const cream = has('cream') ? `
+    <g fill="#ffffff" stroke="#ead9b8" stroke-width="2.5">
+      <circle cx="118" cy="196" r="30"/><circle cx="192" cy="210" r="34"/><circle cx="278" cy="212" r="34"/><circle cx="362" cy="204" r="32"/><circle cx="438" cy="190" r="28"/>
+    </g>` : ''
+  const cheese = has('cheese') ? `
+    <g transform="translate(448 138) rotate(16)">
+      <rect x="-40" y="-36" width="80" height="72" rx="12" fill="#ffd23e" stroke="#d99a16" stroke-width="3"/>
+      <circle cx="-16" cy="-10" r="7" fill="#e0a81c"/><circle cx="14" cy="12" r="9" fill="#e0a81c"/><circle cx="18" cy="-18" r="5" fill="#e0a81c"/>
+    </g>` : ''
+  const hamSlice = (x: number, y: number, rot: number) => `<g transform="translate(${x} ${y}) rotate(${rot})"><path d="M-42,0 C-42,-24 -14,-34 8,-26 C34,-18 44,4 30,22 C14,40 -30,38 -40,18 Z" fill="#f58aa0" stroke="#d95f7c" stroke-width="3"/><path d="M-22,-6 C-6,-16 14,-12 22,0" fill="none" stroke="#ffd3dd" stroke-width="5" stroke-linecap="round"/></g>`
+  const ham = has('ham') ? hamSlice(98, 200, -18) + hamSlice(466, 192, 15) : ''
+  const chocolate = has('chocolate') ? `
+    <g fill="none" stroke="#3a1a08" stroke-linecap="round">
+      <path d="M92,158 C160,122 225,168 292,132 C350,104 420,126 468,162" stroke-width="15"/>
+      <path d="M132,212 C205,178 300,228 385,190" stroke-width="13"/>
+      <path d="M205,238 C200,258 203,272 212,282" stroke-width="10"/>
+      <path d="M300,242 C296,262 300,276 308,285" stroke-width="10"/>
+      <path d="M385,232 C382,250 386,262 393,270" stroke-width="9"/>
+    </g>` : ''
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 560" width="560" height="560">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#f8cd55"/><stop offset="0.45" stop-color="#eda62f"/><stop offset="1" stop-color="#c97e1a"/>
+    </linearGradient>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dd9226"/><stop offset="1" stop-color="#9a5a12"/>
+    </linearGradient>
+    <linearGradient id="inner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a4d10"/><stop offset="0.55" stop-color="#6f3a08"/><stop offset="1" stop-color="#a8661a"/>
+    </linearGradient>
+    <linearGradient id="straw" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff6b5e"/><stop offset="1" stop-color="#d81f26"/>
+    </linearGradient>
+    <clipPath id="openClip"><path d="M18,118 C110,40 370,20 542,92 C505,180 390,215 280,210 C165,205 65,165 18,118 Z"/></clipPath>
+  </defs>
+  <path d="M18,118 L542,92 C520,230 450,410 330,520 C305,546 282,556 262,548 C180,470 70,280 18,118 Z" fill="url(#side)" stroke="#7a4410" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M18,118 C110,52 360,28 542,92 C500,168 390,205 280,200 C170,195 70,165 18,118 Z" fill="url(#inner)"/>
+  <path d="M24,112 C120,48 360,32 538,90" fill="none" stroke="#ffe9ad" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
+  <g clip-path="url(#openClip)">${banana}${strawberry}${cheese}${ham}${cream}</g>
+  <path d="M18,118 C80,240 170,420 258,548 C275,560 295,552 305,528 C345,420 360,300 330,205 C260,160 120,128 18,118 Z" fill="url(#body)" stroke="#8a4d10" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M330,205 C360,300 345,420 305,528 C295,552 275,560 258,548 C300,430 320,310 322,215 Z" fill="#b5722a" opacity="0.5"/>
+  <path d="M322,212 C350,310 340,425 300,532" fill="none" stroke="#ffe9ad" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+  <ellipse cx="150" cy="300" rx="26" ry="72" fill="#ffffff" opacity="0.14" transform="rotate(-14 150 300)"/>
+  ${chocolate}
+  <ellipse cx="278" cy="505" rx="24" ry="34" fill="#6b3a0e" transform="rotate(14 278 505)"/>
+  <ellipse cx="278" cy="512" rx="14" ry="24" fill="#452407" transform="rotate(14 278 512)"/>
+</svg>`
 }
-const coneMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide })
-const rimMat = new THREE.MeshStandardMaterial({ color: 0xe3ac5f, roughness: 0.72, side: THREE.DoubleSide })
-const seamMat = new THREE.MeshStandardMaterial({ color: 0x9a6224, roughness: 0.8 })
-const tipMat = new THREE.MeshStandardMaterial({ color: 0x6b421c, roughness: 0.85 })
 
-/* 扁平三角顶部探出的馅料（三角顶边约 y=2.3，正面朝 +Z） */
-function buildFoldedTopping(id: IngredientId): THREE.Group {
-  const g = new THREE.Group()
-  const add = (m: THREE.Mesh, x: number, y: number, z: number) => {
-    m.position.set(x, y, z); m.castShadow = true; g.add(m); return m
+interface FinishedArt { texture?: THREE.CanvasTexture; dataUrl?: string }
+const finishedArtCache = new Map<string, FinishedArt>()
+const finishedKeys = ['', '', '']
+function finishedArtKey(toppings: Iterable<IngredientId>): string {
+  const key = [...toppings].sort().join('+')
+  return key || 'plain'
+}
+function applyFinishedTexture(panIdx: number, art: FinishedArt) {
+  if (!art.texture) return
+  const mat = panVisuals[panIdx].finishedMesh.material as THREE.MeshBasicMaterial
+  mat.map = art.texture
+  mat.needsUpdate = true
+}
+function getFinishedArt(toppings: Iterable<IngredientId>): FinishedArt {
+  const key = finishedArtKey(toppings)
+  const existing = finishedArtCache.get(key)
+  if (existing) return existing
+  const list = [...toppings]
+  const art: FinishedArt = {}
+  finishedArtCache.set(key, art)
+  const svg = buildFinishedCrepeSVG(new Set(list))
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }))
+  const img = new Image()
+  img.onload = () => {
+    const cv = document.createElement('canvas')
+    cv.width = 560; cv.height = 560
+    const c = cv.getContext('2d')
+    if (c) {
+      c.drawImage(img, 0, 0, 560, 560)
+      const tex = new THREE.CanvasTexture(cv)
+      tex.colorSpace = THREE.SRGBColorSpace
+      tex.anisotropy = 4
+      art.texture = tex
+      art.dataUrl = cv.toDataURL('image/png')
+      panVisuals.forEach((_, i) => { if (finishedKeys[i] === key) applyFinishedTexture(i, art) })
+    }
+    URL.revokeObjectURL(url)
   }
-  switch (id) {
-    case 'chocolate': {
-      // 巧克力酱顺着筒身前端滴下来
-      for (let i = 0; i < 5; i++) {
-        const len = 0.34 + ((i * 37) % 3) * 0.1
-        const drip = add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.032, len, 10), MAT.choc), -0.36 + i * 0.18, 2.02, 0.15)
-        drip.rotation.x = 0.05
-        add(new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), MAT.choc), -0.36 + i * 0.18, 2.2, 0.16)
-      }
-      break
-    }
-    case 'cream': {
-      ;[-0.38, -0.13, 0.13, 0.38].forEach((x, i) => {
-        const c1 = add(new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.22, 16), MAT.cream), x, 2.3, 0.15)
-        c1.rotation.x = 0.35; c1.rotation.y = i * 0.6
-        const tip = add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), MAT.cream), x, 2.46, 0.17)
-        tip.rotation.x = 0.35
-      })
-      break
-    }
-    case 'banana': {
-      // 大圆香蕉片（淡黄带芯点）正面朝镜头，探出三角顶边
-      ;[-0.42, 0, 0.42].forEach((x, i) => {
-        const zRot = (i - 1) * 0.18
-        const s = add(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.07, 18), MAT.bananaPale), x, 2.46, 0.15)
-        s.rotation.set(Math.PI / 2, 0, zRot)
-        const dot = add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 10), MAT.choc), x, 2.46, 0.19)
-        dot.rotation.set(Math.PI / 2, 0, zRot)
-      })
-      break
-    }
-    case 'strawberry': {
-      // 扇形草莓切片：红色外皮 + 粉色芯，呈扇形探出筒口（对照插图）
-      ;[-0.42, 0, 0.42].forEach((x, i) => {
-        const zRot = (i - 1) * 0.38
-        const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), MAT.straw), x, 2.58, -0.04)
-        b.scale.set(1.05, 1.3, 0.45)
-        b.rotation.set(-0.45, 0, zRot)
-        const inner = add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), MAT.strawPale), x, 2.58, 0.03)
-        inner.scale.set(0.7, 1.15, 0.4)
-        inner.rotation.set(-0.45, 0, zRot)
-        const tip = add(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.12, 8), MAT.leaf), x, 2.86, -0.1)
-        tip.rotation.set(-0.45, 0, zRot); tip.scale.y = 0.6
-      })
-      break
-    }
-    case 'ham': {
-      const h1 = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), MAT.ham), -0.34, 2.36, 0.14)
-      h1.rotation.set(-0.3, 0.5, 0.15)
-      const h2 = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), MAT.ham), 0.34, 2.38, 0.15)
-      h2.rotation.set(-0.25, -0.5, -0.1)
-      break
-    }
-    case 'cheese': {
-      const c1 = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.3), MAT.cheese), -0.16, 2.4, 0.15)
-      c1.rotation.set(-0.4, 0.6, 0.1)
-      const c2 = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.3), MAT.cheese), 0.2, 2.38, 0.16)
-      c2.rotation.set(-0.35, -0.4, -0.08)
-      break
-    }
-  }
-  return g
+  img.src = url
+  return art
 }
 
 function makePanVisual(x: number, z: number, angle: number): PanVisual {
@@ -651,27 +655,14 @@ function makePanVisual(x: number, z: number, angle: number): PanVisual {
   }
   crepeGroup.add(bubbles)
 
-  // 扁平三角成品：薄三角面片 + 顶部弧形卷边，微微后仰让正面朝向镜头
+  // 成品 SVG 面片（与拖拽上餐共用同一张动态 SVG，等比例缩放）
   const foldedGroup = new THREE.Group()
-  const coneMesh = new THREE.Mesh(coneGeo, coneMat)
-  coneMesh.castShadow = true; coneMesh.receiveShadow = true
-  const rimMesh = new THREE.Mesh(coneRimGeo, rimMat)
-  rimMesh.castShadow = true
-  // 卷边缝线：沿正面从左上收向尖头（对照插图）
-  const seamPts: THREE.Vector3[] = []
-  for (let i = 0; i <= 8; i++) {
-    const f = i / 8
-    const y = 2.22 - 2.05 * f
-    const x = -0.58 + 0.56 * Math.pow(f, 1.4)
-    seamPts.push(new THREE.Vector3(x, y, 0.13))
-  }
-  const seamMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seamPts), 32, 0.028, 8), seamMat)
-  seamMesh.castShadow = true
-  // 深色小尖头
-  const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), tipMat)
-  tipMesh.scale.set(1, 1.5, 0.7)
-  tipMesh.position.y = 0.08
-  foldedGroup.add(coneMesh, rimMesh, seamMesh, tipMesh)
+  const finishedMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.05, 2.05),
+    new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, alphaTest: 0.02, side: THREE.DoubleSide }),
+  )
+  finishedMesh.position.y = 1.05
+  foldedGroup.add(finishedMesh)
   foldedGroup.rotation.x = -0.28
   foldedGroup.visible = false
   crepeGroup.add(foldedGroup)
@@ -704,7 +695,7 @@ function makePanVisual(x: number, z: number, angle: number): PanVisual {
 
   scene.add(group)
   return {
-    group, crepeGroup, flatMesh, foldedGroup, spreader, toppingGroup, bubbles, ring, ringMat, lid,
+    group, crepeGroup, flatMesh, foldedGroup, finishedMesh, spreader, toppingGroup, bubbles, ring, ringMat, lid,
     crepeMat, smoke, anim: { kind: '', t: 0, dur: 0.4 },
   }
 }
@@ -715,9 +706,17 @@ function rebuildToppings(vi: PanVisual, ids: IngredientId[], folded: boolean) {
   vi.toppingGroup.clear()
   vi.toppingGroup.rotation.x = folded ? -0.28 : 0
   vi.toppingGroup.scale.setScalar(1)
-  ids.forEach((id) => {
-    vi.toppingGroup.add(folded ? buildFoldedTopping(id) : buildTopping(id))
-  })
+  if (folded) {
+    // 成品馅料画进 SVG 纹理（与拖拽浮标共用同一张图）
+    const panIdx = panVisuals.indexOf(vi)
+    finishedKeys[panIdx] = finishedArtKey(ids)
+    const art = getFinishedArt(ids)
+    const mat = vi.finishedMesh.material as THREE.MeshBasicMaterial
+    mat.map = art.texture ?? null
+    mat.needsUpdate = true
+    return
+  }
+  ids.forEach((id) => vi.toppingGroup.add(buildTopping(id)))
 }
 
 /* 尺寸适配 */
@@ -750,11 +749,26 @@ function inTrash(clientX: number, clientY: number): boolean {
 }
 
 function orderAt(clientX: number, clientY: number): number {
+  // 扩大命中区（±24px），重叠时取离卡片中心最近的一张
+  let best = -1
+  let bestD = Infinity
   for (const o of orders) {
     const r = o.card.getBoundingClientRect()
-    if (clientX >= r.left - 14 && clientX <= r.right + 14 && clientY >= r.top - 14 && clientY <= r.bottom + 14) return o.id
+    if (clientX >= r.left - 24 && clientX <= r.right + 24 && clientY >= r.top - 24 && clientY <= r.bottom + 24) {
+      const d = Math.hypot(clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2))
+      if (d < bestD) { bestD = d; best = o.id }
+    }
   }
-  return -1
+  return best
+}
+
+/* 拖拽落点：按浮标里成品图的中心算（浮标在手指上方偏移，手对准图松手即可命中） */
+function dragDropPoint(e: PointerEvent): { x: number; y: number } {
+  if (!dragGhost.hidden && dragGhost.classList.contains('carrying')) {
+    const r = dragGhost.getBoundingClientRect()
+    if (r.width > 0) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  }
+  return { x: e.clientX, y: e.clientY }
 }
 
 function panAt(clientX: number, clientY: number): number {
@@ -801,7 +815,7 @@ type GamePhase = 'menu' | 'playing' | 'ended'
 let phase: GamePhase = 'menu'
 let coins = 0, hearts = 5, combo = 0, maxCombo = 0, servedCount = 0, perfectCount = 0
 let elapsed = 0
-let spawnTimer = 1, rushUntil = -1, nextRushAt = 42, nextEscalationAt = 120
+let spawnTimer = 1, rushUntil = -1, nextRushAt = 42, nextEscalationAt = 120, nextHeartMilestone = 100
 let trashArmed = false
 let selectedIng: IngredientId | null = null
 let firstSpawnDone = false
@@ -1017,7 +1031,7 @@ function startTraining() {
   phase = 'playing'
   coins = 0; hearts = 5; combo = 0; maxCombo = 0; servedCount = 0; perfectCount = 0
   elapsed = 0
-  spawnTimer = 999; rushUntil = -1; nextRushAt = 42
+  spawnTimer = 999; rushUntil = -1; nextRushAt = 42; nextHeartMilestone = 100
   trashArmed = false; trashBtn.classList.remove('armed')
   clearSelectedIng()
   sizzleShown = -1
@@ -1092,10 +1106,10 @@ function pickRecipeId(): string {
 }
 
 /* 随存活时间递增的难度曲线：下单加速、耐心缩短、在场上限放开、VIP 更频繁 */
-function spawnIntervalAt(t: number) { return Math.max(5, level().spawn - t * 0.02) }
-function patienceAt(t: number) { return Math.max(24, level().patience - t * 0.04) }
-function maxOrdersAt(t: number) { return t < 90 ? 3 : t < 240 ? 4 : 5 }
-function vipChanceAt(t: number) { return t < 30 ? 0 : Math.min(0.3, 0.12 + t * 0.0005) }
+function spawnIntervalAt(t: number) { return Math.max(4, level().spawn - Math.max(0, t - 30) * 0.035) }
+function patienceAt(t: number) { return Math.max(19, level().patience - Math.max(0, t - 30) * 0.07) }
+function maxOrdersAt(t: number) { return t < 60 ? 3 : t < 150 ? 4 : 5 }
+function vipChanceAt(t: number) { return t < 30 ? 0 : Math.min(0.4, 0.15 + t * 0.0006) }
 
 function spawnOrder(forceRecipeId?: string) {
   if (orders.length >= maxOrdersAt(elapsed)) return
@@ -1167,6 +1181,12 @@ function serveDrag(panIdx: number, order: Order) {
   if (wasPerfect) pay += 3
   if (order.vip) pay += recipe.price
   coins += pay
+  // 挑战里程碑：每挣满 100 金币恢复 1 颗口碑星（上限 5），越能挣越能撑
+  while (coins >= nextHeartMilestone) {
+    if (hearts < 5) { hearts++; floatAtPan(panIdx, '⭐ 口碑恢复 +1', '#fde047') }
+    showBanner(`🪙 收入突破 ${nextHeartMilestone} 金币！`)
+    nextHeartMilestone += 100
+  }
   servedCount++
   if (wasPerfect) perfectCount++
   combo++
@@ -1326,7 +1346,7 @@ canvas.addEventListener('pointermove', (e: PointerEvent) => {
   tr.x = e.clientX; tr.y = e.clientY
   const dist = Math.hypot(e.clientX - tr.startX, e.clientY - tr.startY)
   if (dist > 44) tr.swiped = true
-  if (tr.swiped) trashBtn.classList.toggle('drag-over', inTrash(e.clientX, e.clientY))
+  if (tr.swiped && !(tr.pan >= 0 && pans[tr.pan].stage === 'folded')) trashBtn.classList.toggle('drag-over', inTrash(e.clientX, e.clientY))
   // 拖着成品上餐：提起饼跟手走，并高亮悬停的订单
   if (tr.swiped && tr.pan >= 0 && pans[tr.pan].stage === 'folded') {
     const vi = panVisuals[tr.pan]
@@ -1334,11 +1354,19 @@ canvas.addEventListener('pointermove', (e: PointerEvent) => {
     vi.crepeGroup.position.y = 0.26 + lift * 0.5
     vi.crepeGroup.rotation.z = -lift * 0.12
     dragGhost.hidden = false
-    if (!dragGhost.querySelector('img')) dragGhost.innerHTML = `<img src="${CREPE_ICON_URL}" alt="" class="ghost-icon">`
+    dragGhost.classList.add('carrying')
+    const artKey = finishedArtKey(pans[tr.pan].toppings)
+    if (dragGhost.dataset.art !== artKey || !dragGhost.querySelector('img')) {
+      dragGhost.dataset.art = artKey
+      const art = getFinishedArt(pans[tr.pan].toppings)
+      dragGhost.innerHTML = `<img src="${art.dataUrl ?? CREPE_ICON_URL}" alt="" class="ghost-icon">`
+    }
     dragGhost.style.left = `${e.clientX}px`
     dragGhost.style.top = `${e.clientY - 14}px`
-    const oid = orderAt(e.clientX, e.clientY)
+    const dp = dragDropPoint(e)
+    const oid = orderAt(dp.x, dp.y)
     orders.forEach((o) => o.card.classList.toggle('drag-target', o.id === oid))
+    trashBtn.classList.toggle('drag-over', inTrash(dp.x, dp.y))
   }
 })
 function resetCarry(panIdx: number) {
@@ -1348,24 +1376,26 @@ function resetCarry(panIdx: number) {
     vi.crepeGroup.rotation.set(0, 0, 0)
   }
   dragGhost.hidden = true
+  dragGhost.classList.remove('carrying')
   orders.forEach((o) => o.card.classList.remove('drag-target'))
 }
 canvas.addEventListener('pointerup', (e: PointerEvent) => {
   const tr = tracks.get(e.pointerId)
   tracks.delete(e.pointerId)
   trashBtn.classList.remove('drag-over')
+  const drop = dragDropPoint(e)
   if (tr) resetCarry(tr.pan)
   if (!tr || phase !== 'playing') return
   const pan = tr.pan >= 0 ? tr.pan : panAt(e.clientX, e.clientY)
   if (pan < 0) return
-  if (tr.swiped && inTrash(e.clientX, e.clientY)) {
+  if (tr.swiped && inTrash(drop.x, drop.y)) {
     // 把饼拖到垃圾桶松手丢弃
     if (pans[pan].stage !== 'empty') discardPan(pan)
     return
   }
   if (tr.swiped && pans[pan].stage === 'folded') {
-    // 把成品拖到顾客订单上松手上餐
-    const oid = orderAt(e.clientX, e.clientY)
+    // 把成品拖到顾客订单上松手上餐（按成品图中心落点判定）
+    const oid = orderAt(drop.x, drop.y)
     const order = oid >= 0 ? orders.find((o) => o.id === oid) : undefined
     if (order) serveDrag(pan, order)
     else setHint('把饼拖到上方对应的顾客订单上松手')
@@ -1413,6 +1443,7 @@ INGREDIENTS.forEach((ing) => {
     if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 12) {
       drag.moved = true
       dragGhost.hidden = false
+      dragGhost.classList.remove('carrying')
       dragGhost.textContent = ing.emoji
     }
     if (drag.moved) {
@@ -1472,7 +1503,7 @@ function startGame() {
   phase = 'playing'
   coins = 0; hearts = 5; combo = 0; maxCombo = 0; servedCount = 0; perfectCount = 0
   elapsed = 0
-  spawnTimer = 6; rushUntil = -1; nextRushAt = 42; nextEscalationAt = 120
+  spawnTimer = 6; rushUntil = -1; nextRushAt = 42; nextEscalationAt = 120; nextHeartMilestone = 100
   trashArmed = false; trashBtn.classList.remove('armed')
   clearSelectedIng()
   firstSpawnDone = false
@@ -1500,7 +1531,8 @@ function endGame() {
   saveData.best = Math.max(prevBest, coins)
   persist()
 
-  const rank = coins >= 140 ? '👑 摊位传说'
+  const rank = coins >= 220 ? '🏆 摊位传奇'
+    : coins >= 140 ? '👑 摊位传说'
     : coins >= 100 ? '🔥 可丽饼大师'
     : coins >= 70 ? '✨ 熟练摊主'
     : coins >= 40 ? '🌱 新手摊主'
@@ -1694,8 +1726,8 @@ function updateGame(dt: number) {
 
   // 午休人潮（周期性来袭，撑得越久越忙）
   if (elapsed >= nextRushAt) {
-    rushUntil = elapsed + 18
-    nextRushAt += 60
+    rushUntil = elapsed + 22
+    nextRushAt += 50
     showBanner('🔥 午休人潮来了！')
     audio.burn()
     vibrate([40, 50, 40])
@@ -1713,7 +1745,7 @@ function updateGame(dt: number) {
   spawnTimer -= dt
   if (spawnTimer <= 0) {
     if (orders.length < maxOrdersAt(elapsed)) spawnOrder()
-    spawnTimer = spawnIntervalAt(elapsed) * (rushing ? 0.7 : 1) * (0.85 + Math.random() * 0.3)
+    spawnTimer = spawnIntervalAt(elapsed) * (rushing ? 0.62 : 1) * (0.85 + Math.random() * 0.3)
   }
 
   // 订单耐心
@@ -1754,6 +1786,7 @@ function loop() {
 /* ============================== 初始化 ============================== */
 
 refreshBestText()
+RECIPES.forEach((r) => getFinishedArt(r.needs))
 renderOrdersEmpty()
 pans.forEach((p, i) => setPanActive(i, i < DAY_CONFIG.activePans))
 updateHUD()
