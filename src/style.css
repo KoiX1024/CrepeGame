@@ -67,6 +67,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 }
 .order-card:active { transform: scale(.95); }
 .order-card.shake { animation: shake .3s; border-color: var(--red); }
+.order-card.drag-target { outline: 4px solid var(--gold); transform: scale(1.07); box-shadow: 0 0 20px rgba(250,204,21,.85), 0 3px 0 #b97f3e; }
 @keyframes shake { 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
 .order-card.vip { background: linear-gradient(#fff3b0,#ffe066); border-color: #d97706; }
 .order-face { font-size: 24px; line-height: 1.1; }

@@ -683,6 +683,14 @@ function inTrash(clientX: number, clientY: number): boolean {
   return clientX >= r.left - 20 && clientX <= r.right + 20 && clientY >= r.top - 20 && clientY <= r.bottom + 20
 }
 
+function orderAt(clientX: number, clientY: number): number {
+  for (const o of orders) {
+    const r = o.card.getBoundingClientRect()
+    if (clientX >= r.left - 14 && clientX <= r.right + 14 && clientY >= r.top - 14 && clientY <= r.bottom + 14) return o.id
+  }
+  return -1
+}
+
 function panAt(clientX: number, clientY: number): number {
   const rect = stageEl.getBoundingClientRect()
   const x = clientX - rect.left, y = clientY - rect.top
@@ -796,7 +804,7 @@ function refreshHint() {
   const late = orders.some((o) => o.patience / o.maxPatience < 0.28)
   if (late) { setHint('😠 顾客快等不住啦！做好就点订单出餐', true); return }
   if (pans.some((p) => p.stage === 'folded' && orders.length > 0 && !orders.some((o) => matchesNeeds(p, o.recipeId)))) { setHint('🤔 这份没人点？把饼拖到左上角🗑️垃圾桶扔掉'); return }
-  if (pans.some((p) => p.stage === 'folded')) { setHint('✅ 做好啦！点击上方发光的顾客订单出餐'); return }
+  if (pans.some((p) => p.stage === 'folded')) { setHint('✅ 做好啦！把饼拖到上方发光的顾客订单上松手出餐'); return }
   if (pans.some((p) => p.stage === 'ready')) { setHint('👆 在可丽饼上「滑动」把它折叠起来'); return }
   if (pans.some((p) => p.stage === 'cooking1' && p.t >= PERFECT_MIN && p.t <= PERFECT_MAX)) { setHint('✨ 就是现在！点可丽饼完美翻面', true); return }
   if (pans.some((p) => p.stage === 'cooking2')) { setHint('🍫 把馅料拖到饼面上，再滑动折成三角筒'); return }
@@ -817,13 +825,13 @@ const TRAINING_DEFS: Record<string, TrainingDef> = {
   pour1: { text: '点一口空锅倒面糊，把饼摊开', highlight: 'pan', n: 1 },
   flip1: { text: '等金色光圈亮起，点可丽饼完美翻面', highlight: 'pan', n: 2 },
   fold1: { text: '在饼上滑动，把它折成三角筒', highlight: 'pan', n: 3 },
-  serve1: { text: '点上方发光的顾客订单出餐', highlight: 'order', n: 4 },
+  serve1: { text: '把折好的饼拖到上方发光的订单上松手', highlight: 'order', n: 4 },
   pour2: { text: '第二份来啦！先点锅摊一张饼', highlight: 'pan', n: 5 },
   flip2: { text: '等金色光圈亮起，点饼翻面', highlight: 'pan', n: 6 },
   banana: { text: '饼摊好啦！把香蕉拖到饼面上方靠边处（或点选香蕉再点锅）', highlight: 'banana', n: 7 },
   chocolate: { text: '再把巧克力淋在馅料上', highlight: 'chocolate', n: 8 },
   fold2: { text: '滑动把饼折成三角筒', highlight: 'pan', n: 9 },
-  serve2: { text: '点单出餐，完成练习！', highlight: 'order', n: 10 },
+  serve2: { text: '把饼拖到发光订单上松手，完成练习！', highlight: 'order', n: 10 },
 }
 
 function trainingText() {
@@ -1043,7 +1051,13 @@ function spawnOrder(forceRecipeId?: string) {
     faceEl: card.querySelector('.order-face') as HTMLElement,
     warned: false,
   }
-  card.addEventListener('click', () => serveOrder(order.id))
+  card.addEventListener('click', () => {
+    if (phase !== 'playing') return
+    card.classList.remove('shake')
+    void card.offsetWidth
+    card.classList.add('shake')
+    setHint('👆 把做好的饼拖到这张订单上松手出餐')
+  })
   orders.push(order)
   ordersEl.querySelector('.order-empty')?.remove()
   ordersEl.appendChild(card)
@@ -1061,38 +1075,37 @@ function removeOrder(order: Order) {
   renderOrdersEmpty()
 }
 
-function serveOrder(orderId: number) {
+/* 拖拽上餐：把某口锅里折好的成品拖到指定订单上松手出餐 */
+function serveDrag(panIdx: number, order: Order) {
   if (phase !== 'playing') return
-  const order = orders.find((o) => o.id === orderId)
-  if (!order) return
+  const pan = pans[panIdx]
+  if (pan.stage !== 'folded') return
   audio.ensure()
-  const panIdx = pans.findIndex((p) => p.stage === 'folded' && matchesNeeds(p, order.recipeId))
-  if (panIdx < 0) {
+  if (!matchesNeeds(pan, order.recipeId)) {
     order.card.classList.remove('shake')
     void order.card.offsetWidth
     order.card.classList.add('shake')
     vibrate(35)
-    const anyFolded = pans.some((p) => p.stage === 'folded')
-    setHint(anyFolded ? '🤔 这份不对味！看看订单需要的配料' : '🕐 还没做好那份，先做出来再点单出餐')
+    setHint('🤔 这份饼和这张单对不上，拖到对得上的订单试试')
     return
   }
   const recipe = RECIPE_MAP.get(order.recipeId)!
-  const pan = pans[panIdx]
+  const wasPerfect = pan.perfect
   const ratio = clamp01(order.patience / order.maxPatience)
   let pay = recipe.price + Math.round(ratio * 6) + Math.min(combo, 8)
-  if (pan.perfect) pay += 3
+  if (wasPerfect) pay += 3
   if (order.vip) pay += recipe.price
   coins += pay
   servedCount++
-  if (pan.perfect) perfectCount++
+  if (wasPerfect) perfectCount++
   combo++
   maxCombo = Math.max(maxCombo, combo)
-  floatAtPan(panIdx, `${pan.perfect ? '✨完美 ' : ''}+${pay} 🪙`, pan.perfect ? '#fde047' : '#ffffff')
+  floatAtPan(panIdx, `${wasPerfect ? '✨完美 ' : ''}+${pay} 🪙`, wasPerfect ? '#fde047' : '#ffffff')
   resetPan(panIdx)
   removeOrder(order)
   trainingEvent('serve')
-  audio.serve(pan.perfect)
-  vibrate(pan.perfect ? [25, 40, 25] : 25)
+  audio.serve(wasPerfect)
+  vibrate(wasPerfect ? [25, 40, 25] : 25)
   updateHUD()
   refreshHint()
 }
@@ -1217,7 +1230,7 @@ function handlePanTap(i: number) {
     case 'cooking1': flipPan(i); break
     case 'cooking2': setHint('差不多熟啦，滑动可丽饼折叠它 👆'); break
     case 'ready': setHint('👆 滑动可丽饼折叠出餐！'); break
-    case 'folded': setHint('点上方对应的顾客订单出餐 ✅'); break
+    case 'folded': setHint('把这份饼拖到上方对应的顾客订单上松手 ✅'); break
     case 'burnt': discardPan(i); break
   }
 }
@@ -1240,25 +1253,61 @@ canvas.addEventListener('pointermove', (e: PointerEvent) => {
   const tr = tracks.get(e.pointerId)
   if (!tr) return
   tr.x = e.clientX; tr.y = e.clientY
-  if (Math.hypot(e.clientX - tr.startX, e.clientY - tr.startY) > 44) tr.swiped = true
+  const dist = Math.hypot(e.clientX - tr.startX, e.clientY - tr.startY)
+  if (dist > 44) tr.swiped = true
   if (tr.swiped) trashBtn.classList.toggle('drag-over', inTrash(e.clientX, e.clientY))
+  // 拖着成品上餐：提起饼跟手走，并高亮悬停的订单
+  if (tr.swiped && tr.pan >= 0 && pans[tr.pan].stage === 'folded') {
+    const vi = panVisuals[tr.pan]
+    const lift = Math.min(1, dist / 260)
+    vi.crepeGroup.position.y = 0.26 + lift * 0.5
+    vi.crepeGroup.rotation.z = -lift * 0.12
+    dragGhost.hidden = false
+    dragGhost.textContent = '🧇'
+    dragGhost.style.left = `${e.clientX}px`
+    dragGhost.style.top = `${e.clientY - 14}px`
+    const oid = orderAt(e.clientX, e.clientY)
+    orders.forEach((o) => o.card.classList.toggle('drag-target', o.id === oid))
+  }
 })
+function resetCarry(panIdx: number) {
+  if (panIdx >= 0) {
+    const vi = panVisuals[panIdx]
+    vi.crepeGroup.position.y = 0.26
+    vi.crepeGroup.rotation.set(0, 0, 0)
+  }
+  dragGhost.hidden = true
+  orders.forEach((o) => o.card.classList.remove('drag-target'))
+}
 canvas.addEventListener('pointerup', (e: PointerEvent) => {
   const tr = tracks.get(e.pointerId)
   tracks.delete(e.pointerId)
+  trashBtn.classList.remove('drag-over')
+  if (tr) resetCarry(tr.pan)
   if (!tr || phase !== 'playing') return
   const pan = tr.pan >= 0 ? tr.pan : panAt(e.clientX, e.clientY)
-  trashBtn.classList.remove('drag-over')
   if (pan < 0) return
   if (tr.swiped && inTrash(e.clientX, e.clientY)) {
     // 把饼拖到垃圾桶松手丢弃
     if (pans[pan].stage !== 'empty') discardPan(pan)
-  } else if (tr.swiped) tryFold(pan)
+    return
+  }
+  if (tr.swiped && pans[pan].stage === 'folded') {
+    // 把成品拖到顾客订单上松手上餐
+    const oid = orderAt(e.clientX, e.clientY)
+    const order = oid >= 0 ? orders.find((o) => o.id === oid) : undefined
+    if (order) serveDrag(pan, order)
+    else setHint('把饼拖到上方对应的顾客订单上松手 🧇')
+    return
+  }
+  if (tr.swiped) tryFold(pan)
   else handlePanTap(pan)
 })
 canvas.addEventListener('pointercancel', (e: PointerEvent) => {
+  const tr = tracks.get(e.pointerId)
   tracks.delete(e.pointerId)
   trashBtn.classList.remove('drag-over')
+  if (tr) resetCarry(tr.pan)
 })
 canvas.addEventListener('contextmenu', (e: Event) => e.preventDefault())
 
