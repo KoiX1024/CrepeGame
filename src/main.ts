@@ -3,6 +3,7 @@ import './style.css'
 
 /* 金黄扁平三角可丽饼图片素材（替换页面所有 waffle emoji） */
 const CREPE_ICON_URL = `${import.meta.env.BASE_URL}crepe-cone.svg`
+const GOLD_COIN_URL = `${import.meta.env.BASE_URL}gold-coin.svg`
 
 /* ============================== 数据 ============================== */
 
@@ -192,7 +193,7 @@ function setHint(text: string, urgent = false) {
 
 let bannerTimer = 0
 function showBanner(text: string, ms = 1600) {
-  bannerEl.textContent = text
+  bannerEl.innerHTML = text.replaceAll(String.fromCharCode(0x1fa99), `<img class="inline-icon" src="${GOLD_COIN_URL}" alt="">`)
   bannerEl.hidden = false
   window.clearTimeout(bannerTimer)
   bannerTimer = window.setTimeout(() => { bannerEl.hidden = true }, ms)
@@ -201,7 +202,7 @@ function showBanner(text: string, ms = 1600) {
 function spawnFloat(text: string, x: number, y: number, color = '#fbbf24') {
   const el = document.createElement('div')
   el.className = 'float-text'
-  el.textContent = text
+  el.innerHTML = text.replaceAll(String.fromCharCode(0x1fa99), `<img class="inline-icon" src="${GOLD_COIN_URL}" alt="">`)
   el.style.left = `${x}px`; el.style.top = `${y}px`; el.style.color = color
   floatsEl.appendChild(el)
   window.setTimeout(() => el.remove(), 1050)
@@ -1184,14 +1185,14 @@ function serveDrag(panIdx: number, order: Order) {
   // 挑战里程碑：每挣满 100 金币恢复 1 颗口碑星（上限 5），越能挣越能撑
   while (coins >= nextHeartMilestone) {
     if (hearts < 5) { hearts++; floatAtPan(panIdx, '⭐ 口碑恢复 +1', '#fde047') }
-    showBanner(`🪙 收入突破 ${nextHeartMilestone} 金币！`)
+    showBanner(`<img class="inline-icon" src="${GOLD_COIN_URL}" alt=""> 收入突破 ${nextHeartMilestone} 金币！`)
     nextHeartMilestone += 100
   }
   servedCount++
   if (wasPerfect) perfectCount++
   combo++
   maxCombo = Math.max(maxCombo, combo)
-  floatAtPan(panIdx, `${wasPerfect ? '✨完美 ' : ''}+${pay} 🪙`, wasPerfect ? '#fde047' : '#ffffff')
+  floatAtPan(panIdx, `${wasPerfect ? '✨完美 ' : ''}+${pay} <img class="inline-icon" src="${GOLD_COIN_URL}" alt="">`, wasPerfect ? '#fde047' : '#ffffff')
   resetPan(panIdx)
   removeOrder(order)
   trainingEvent('serve')
@@ -1492,8 +1493,8 @@ trashBtn.addEventListener('click', () => {
 
 function refreshBestText() {
   const el = $('bestText')
-  el.textContent = saveData.best > 0
-    ? `🏆 历史最佳：🪙 ${saveData.best} 金币 · 看谁能挣得最多！`
+  el.innerHTML = saveData.best > 0
+    ? `🏆 历史最佳：<img class="inline-icon" src="${GOLD_COIN_URL}" alt=""> ${saveData.best} 金币 · 看谁能挣得最多！`
     : '还没有纪录，来创造第一个最佳成绩！'
 }
 
@@ -1541,7 +1542,7 @@ function endGame() {
   $('endEmoji').textContent = '💔'
   $('endTitle').textContent = '口碑耗尽…'
   $('rankBadge').textContent = rank
-  $('endStats').textContent = `🪙 今日收入 ${coins} 金币${isRecord ? ' 🏆 新纪录！' : ''}\n🏆 历史最佳 ${saveData.best} 金币\n⏱ 营业时长 ${formatElapsed(elapsed)} · ✅ 完成订单 ${servedCount} · ✨完美翻面 ${perfectCount}\n🔥 最高连击 ×${maxCombo}\n顾客都气跑啦…下次手脚再快点！`
+  $('endStats').innerHTML = `<img class="inline-icon" src="${GOLD_COIN_URL}" alt=""> 今日收入 ${coins} 金币${isRecord ? ' 🏆 新纪录！' : ''}\n🏆 历史最佳 ${saveData.best} 金币\n⏱ 营业时长 ${formatElapsed(elapsed)} · ✅ 完成订单 ${servedCount} · ✨完美翻面 ${perfectCount}\n🔥 最高连击 ×${maxCombo}\n顾客都气跑啦…下次手脚再快点！`
   endOverlay.hidden = false
   audio.expire()
   vibrate([80, 60, 80])
