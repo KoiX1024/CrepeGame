@@ -735,7 +735,7 @@ type GamePhase = 'menu' | 'playing' | 'ended'
 let phase: GamePhase = 'menu'
 let coins = 0, hearts = 5, combo = 0, maxCombo = 0, servedCount = 0, perfectCount = 0
 let elapsed = 0
-let spawnTimer = 1, rushUntil = -1, nextRushAt = 42
+let spawnTimer = 1, rushUntil = -1, nextRushAt = 42, nextEscalationAt = 120
 let trashArmed = false
 let selectedIng: IngredientId | null = null
 let firstSpawnDone = false
@@ -1025,13 +1025,18 @@ function pickRecipeId(): string {
   return pool[Math.floor(Math.random() * pool.length)]
 }
 
+/* 随存活时间递增的难度曲线：下单加速、耐心缩短、在场上限放开、VIP 更频繁 */
+function spawnIntervalAt(t: number) { return Math.max(5, level().spawn - t * 0.02) }
+function patienceAt(t: number) { return Math.max(24, level().patience - t * 0.04) }
+function maxOrdersAt(t: number) { return t < 90 ? 3 : t < 240 ? 4 : 5 }
+function vipChanceAt(t: number) { return t < 30 ? 0 : Math.min(0.3, 0.12 + t * 0.0005) }
+
 function spawnOrder(forceRecipeId?: string) {
-  if (orders.length >= 3) return
-  const lv = level()
+  if (orders.length >= maxOrdersAt(elapsed)) return
   const recipeId = forceRecipeId ?? pickRecipeId()
   const recipe = RECIPE_MAP.get(recipeId)!
-  const vip = !forceRecipeId && elapsed >= 30 && Math.random() < 0.15
-  const maxPatience = lv.patience * (vip ? 0.55 : 1) * (0.9 + Math.random() * 0.2)
+  const vip = !forceRecipeId && Math.random() < vipChanceAt(elapsed)
+  const maxPatience = patienceAt(elapsed) * (vip ? 0.55 : 1) * (0.9 + Math.random() * 0.2)
 
   const card = document.createElement('button')
   card.type = 'button'
@@ -1401,7 +1406,7 @@ function startGame() {
   phase = 'playing'
   coins = 0; hearts = 5; combo = 0; maxCombo = 0; servedCount = 0; perfectCount = 0
   elapsed = 0
-  spawnTimer = 6; rushUntil = -1; nextRushAt = 42
+  spawnTimer = 6; rushUntil = -1; nextRushAt = 42; nextEscalationAt = 120
   trashArmed = false; trashBtn.classList.remove('armed')
   clearSelectedIng()
   firstSpawnDone = false
@@ -1619,7 +1624,6 @@ function updateSizzleAudio() {
 
 function updateGame(dt: number) {
   if (training) { updateSizzleAudio(); updateHUD(); return }
-  const lv = level()
   elapsed += dt
 
   // 午休人潮（周期性来袭，撑得越久越忙）
@@ -1632,11 +1636,18 @@ function updateGame(dt: number) {
   }
   const rushing = elapsed < rushUntil
 
-  // 发单
+  // 难度升级提示（每2分钟：下单更快、耐心更短）
+  if (elapsed >= nextEscalationAt) {
+    nextEscalationAt += 120
+    showBanner('🔥 顾客越来越多了！')
+    vibrate([30, 40, 30])
+  }
+
+  // 发单（间隔随存活时间缩短）
   spawnTimer -= dt
   if (spawnTimer <= 0) {
-    if (orders.length < 3) spawnOrder()
-    spawnTimer = lv.spawn * (rushing ? 0.7 : 1) * (0.85 + Math.random() * 0.3)
+    if (orders.length < maxOrdersAt(elapsed)) spawnOrder()
+    spawnTimer = spawnIntervalAt(elapsed) * (rushing ? 0.7 : 1) * (0.85 + Math.random() * 0.3)
   }
 
   // 订单耐心
