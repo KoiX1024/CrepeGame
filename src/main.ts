@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import './style.css'
 
+/* 金黄扁平三角可丽饼图片素材（替换页面所有 waffle emoji） */
+const CREPE_ICON_URL = `${import.meta.env.BASE_URL}crepe-cone.svg`
+
 /* ============================== 数据 ============================== */
 
 type IngredientId = 'chocolate' | 'cream' | 'banana' | 'strawberry' | 'ham' | 'cheese'
@@ -23,12 +26,16 @@ const INGREDIENTS: Ingredient[] = [
 const ING_MAP = new Map(INGREDIENTS.map((i) => [i.id, i]))
 
 const RECIPES: Recipe[] = [
-  { id: 'plain', name: '原味糖霜', needs: [], price: 8, emoji: '🧇' },
+  { id: 'plain', name: '原味糖霜', needs: [], price: 8, emoji: '' },
   { id: 'banana_choc', name: '香蕉巧克力', needs: ['banana', 'chocolate'], price: 14, emoji: '🍌' },
   { id: 'straw_cream', name: '草莓奶油', needs: ['strawberry', 'cream'], price: 14, emoji: '🍓' },
   { id: 'ham_cheese', name: '火腿芝士', needs: ['ham', 'cheese'], price: 15, emoji: '🧀' },
   { id: 'choc_straw', name: '巧克力草莓', needs: ['chocolate', 'strawberry'], price: 13, emoji: '🍫' },
   { id: 'cream_banana', name: '奶油香蕉', needs: ['cream', 'banana'], price: 13, emoji: '🍦' },
+  { id: 'choc', name: '巧克力', needs: ['chocolate'], price: 10, emoji: '🍫' },
+  { id: 'strawberry', name: '草莓', needs: ['strawberry'], price: 10, emoji: '🍓' },
+  { id: 'straw_banana_cream', name: '草莓蕉奶油', needs: ['strawberry', 'banana', 'cream'], price: 21, emoji: '🍓' },
+  { id: 'banana_choc_cream', name: '香蕉巧奶油', needs: ['banana', 'chocolate', 'cream'], price: 21, emoji: '🍌' },
 ]
 const RECIPE_MAP = new Map(RECIPES.map((r) => [r.id, r]))
 
@@ -239,8 +246,22 @@ const signTex = canvasTexture(512, 160, (c) => {
   c.fillStyle = '#5b3a1e'; c.fillRect(0, 0, 512, 160)
   c.strokeStyle = '#f5c86b'; c.lineWidth = 6; c.strokeRect(10, 10, 492, 140)
   c.fillStyle = '#ffd98a'; c.font = 'bold 64px sans-serif'; c.textAlign = 'center'
-  c.fillText('🧇 CREPE 可丽饼', 256, 102)
+  c.fillText('CREPE 可丽饼', 256, 102)
 })
+// 招牌加载到素材图后重绘：左侧放三角可丽饼图，文字右移
+const signImg = new Image()
+signImg.onload = () => {
+  const cv = signTex.image as HTMLCanvasElement
+  const c = cv.getContext('2d')
+  if (!c) return
+  c.fillStyle = '#5b3a1e'; c.fillRect(0, 0, 512, 160)
+  c.strokeStyle = '#f5c86b'; c.lineWidth = 6; c.strokeRect(10, 10, 492, 140)
+  c.drawImage(signImg, 20, 14, 112, 132)
+  c.fillStyle = '#ffd98a'; c.font = 'bold 48px sans-serif'; c.textAlign = 'left'
+  c.fillText('CREPE 可丽饼', 146, 100)
+  signTex.needsUpdate = true
+}
+signImg.src = CREPE_ICON_URL
 const steamTex = canvasTexture(128, 128, (c) => {
   const g = c.createRadialGradient(64, 64, 4, 64, 64, 62)
   g.addColorStop(0, 'rgba(255,255,255,.85)')
@@ -464,9 +485,23 @@ interface PanVisual {
   anim: { kind: 'pour' | 'flip' | 'fold' | 'pop' | ''; t: number; dur: number }
 }
 
-/* 三角甜筒成品（对照参考插图）：修长金黄锥体（顶点色渐变）+ 卷边缝线 + 深色尖头，不带纸筒 */
-const coneGeo = new THREE.CylinderGeometry(0.62, 0.03, 2.4, 26, 1, true)
-const coneRimGeo = new THREE.TorusGeometry(0.62, 0.04, 10, 32)
+/* 扁平三角成品（对照参考插图）：薄三角面片（顶点色渐变）+ 顶部弧形卷边 + 正面缝线 + 深色尖头 */
+const triShape = new THREE.Shape()
+triShape.moveTo(-0.72, 2.3)
+triShape.quadraticCurveTo(0, 2.48, 0.72, 2.3)
+triShape.quadraticCurveTo(0.4, 1.15, 0.03, 0.08)
+triShape.quadraticCurveTo(0, 0, -0.03, 0.08)
+triShape.quadraticCurveTo(-0.4, 1.15, -0.72, 2.3)
+const coneGeo = new THREE.ExtrudeGeometry(triShape, { depth: 0.18, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2, curveSegments: 16 })
+coneGeo.translate(0, 0, -0.09)
+const rimCurve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(-0.72, 2.3, 0),
+  new THREE.Vector3(-0.35, 2.43, 0),
+  new THREE.Vector3(0, 2.47, 0),
+  new THREE.Vector3(0.35, 2.43, 0),
+  new THREE.Vector3(0.72, 2.3, 0),
+])
+const coneRimGeo = new THREE.TubeGeometry(rimCurve, 24, 0.045, 10)
 {
   const pos = coneGeo.attributes.position
   const colors = new Float32Array(pos.count * 3)
@@ -475,7 +510,7 @@ const coneRimGeo = new THREE.TorusGeometry(0.62, 0.04, 10, 32)
   const cTop = new THREE.Color(0xe3ac5f)
   const tmp = new THREE.Color()
   for (let i = 0; i < pos.count; i++) {
-    const h = (pos.getY(i) + 1.2) / 2.4
+    const h = Math.max(0, Math.min(1, pos.getY(i) / 2.4))
     if (h < 0.5) tmp.copy(cBot).lerp(cMid, h * 2)
     else tmp.copy(cMid).lerp(cTop, (h - 0.5) * 2)
     colors[i * 3] = tmp.r; colors[i * 3 + 1] = tmp.g; colors[i * 3 + 2] = tmp.b
@@ -487,7 +522,7 @@ const rimMat = new THREE.MeshStandardMaterial({ color: 0xe3ac5f, roughness: 0.72
 const seamMat = new THREE.MeshStandardMaterial({ color: 0x9a6224, roughness: 0.8 })
 const tipMat = new THREE.MeshStandardMaterial({ color: 0x6b421c, roughness: 0.85 })
 
-/* 折成三角后、露在筒口的馅料（坐标为竖直圆锥时的局部坐标，筒口约 y=1.53） */
+/* 扁平三角顶部探出的馅料（三角顶边约 y=2.3，正面朝 +Z） */
 function buildFoldedTopping(id: IngredientId): THREE.Group {
   const g = new THREE.Group()
   const add = (m: THREE.Mesh, x: number, y: number, z: number) => {
@@ -498,28 +533,29 @@ function buildFoldedTopping(id: IngredientId): THREE.Group {
       // 巧克力酱顺着筒身前端滴下来
       for (let i = 0; i < 5; i++) {
         const len = 0.34 + ((i * 37) % 3) * 0.1
-        const drip = add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.032, len, 10), MAT.choc), -0.36 + i * 0.18, 2.2, 0.52)
-        drip.rotation.x = 0.42
-        add(new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), MAT.choc), -0.36 + i * 0.18, 2.37, 0.56)
+        const drip = add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.032, len, 10), MAT.choc), -0.36 + i * 0.18, 2.02, 0.15)
+        drip.rotation.x = 0.05
+        add(new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), MAT.choc), -0.36 + i * 0.18, 2.2, 0.16)
       }
       break
     }
     case 'cream': {
       ;[-0.38, -0.13, 0.13, 0.38].forEach((x, i) => {
-        const c1 = add(new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.22, 16), MAT.cream), x, 2.4, 0.38)
+        const c1 = add(new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.22, 16), MAT.cream), x, 2.3, 0.15)
         c1.rotation.x = 0.35; c1.rotation.y = i * 0.6
-        const tip = add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), MAT.cream), x, 2.54, 0.44)
+        const tip = add(new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), MAT.cream), x, 2.46, 0.17)
         tip.rotation.x = 0.35
       })
       break
     }
     case 'banana': {
-      // 大圆香蕉片（淡黄带芯点），探出筒口
-      ;[-0.34, 0.02, 0.38].forEach((x, i) => {
-        const s = add(new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.07, 18), MAT.bananaPale), x, 2.38, 0.18)
-        s.rotation.x = 0.85; s.rotation.z = -0.3 + i * 0.3
-        const dot = add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 10), MAT.choc), x, 2.42, 0.22)
-        dot.rotation.x = 0.85; dot.rotation.z = -0.3 + i * 0.3
+      // 大圆香蕉片（淡黄带芯点）正面朝镜头，探出三角顶边
+      ;[-0.42, 0, 0.42].forEach((x, i) => {
+        const zRot = (i - 1) * 0.18
+        const s = add(new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.07, 18), MAT.bananaPale), x, 2.46, 0.15)
+        s.rotation.set(Math.PI / 2, 0, zRot)
+        const dot = add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 10), MAT.choc), x, 2.46, 0.19)
+        dot.rotation.set(Math.PI / 2, 0, zRot)
       })
       break
     }
@@ -527,28 +563,28 @@ function buildFoldedTopping(id: IngredientId): THREE.Group {
       // 扇形草莓切片：红色外皮 + 粉色芯，呈扇形探出筒口（对照插图）
       ;[-0.42, 0, 0.42].forEach((x, i) => {
         const zRot = (i - 1) * 0.38
-        const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), MAT.straw), x, 2.52, -0.3)
+        const b = add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), MAT.straw), x, 2.58, -0.04)
         b.scale.set(1.05, 1.3, 0.45)
         b.rotation.set(-0.45, 0, zRot)
-        const inner = add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), MAT.strawPale), x, 2.52, -0.2)
+        const inner = add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), MAT.strawPale), x, 2.58, 0.03)
         inner.scale.set(0.7, 1.15, 0.4)
         inner.rotation.set(-0.45, 0, zRot)
-        const tip = add(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.12, 8), MAT.leaf), x, 2.8, -0.38)
+        const tip = add(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.12, 8), MAT.leaf), x, 2.86, -0.1)
         tip.rotation.set(-0.45, 0, zRot); tip.scale.y = 0.6
       })
       break
     }
     case 'ham': {
-      const h1 = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), MAT.ham), -0.34, 2.38, -0.1)
+      const h1 = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), MAT.ham), -0.34, 2.36, 0.14)
       h1.rotation.set(-0.3, 0.5, 0.15)
-      const h2 = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), MAT.ham), 0.34, 2.4, -0.06)
+      const h2 = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.32), MAT.ham), 0.34, 2.38, 0.15)
       h2.rotation.set(-0.25, -0.5, -0.1)
       break
     }
     case 'cheese': {
-      const c1 = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.3), MAT.cheese), -0.16, 2.44, 0.06)
+      const c1 = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.3), MAT.cheese), -0.16, 2.4, 0.15)
       c1.rotation.set(-0.4, 0.6, 0.1)
-      const c2 = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.3), MAT.cheese), 0.2, 2.42, 0.1)
+      const c2 = add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.3), MAT.cheese), 0.2, 2.38, 0.16)
       c2.rotation.set(-0.35, -0.4, -0.08)
       break
     }
@@ -615,39 +651,28 @@ function makePanVisual(x: number, z: number, angle: number): PanVisual {
   }
   crepeGroup.add(bubbles)
 
-  // 三角甜筒成品：圆锥饼身 + 筒口卷边 + 牛皮纸筒，微微朝向镜头倾斜
+  // 扁平三角成品：薄三角面片 + 顶部弧形卷边，微微后仰让正面朝向镜头
   const foldedGroup = new THREE.Group()
   const coneMesh = new THREE.Mesh(coneGeo, coneMat)
-  coneMesh.position.y = 1.2
   coneMesh.castShadow = true; coneMesh.receiveShadow = true
   const rimMesh = new THREE.Mesh(coneRimGeo, rimMat)
-  rimMesh.rotation.x = Math.PI / 2
-  rimMesh.position.y = 2.4
   rimMesh.castShadow = true
-  // 筒内深处阴影（从筒口看进去压暗，避免像浅碗）
-  const innerDisc = new THREE.Mesh(
-    new THREE.SphereGeometry(0.3, 20, 12),
-    new THREE.MeshStandardMaterial({ color: 0x5d3a17, roughness: 1 }),
-  )
-  innerDisc.scale.y = 0.25
-  innerDisc.position.y = 0.7
-  // 卷边缝线：从筒口左前沿着锥面螺旋收向尖头（对照插图）
+  // 卷边缝线：沿正面从左上收向尖头（对照插图）
   const seamPts: THREE.Vector3[] = []
   for (let i = 0; i <= 8; i++) {
     const f = i / 8
-    const y = 2.32 - 2.12 * f
-    const r = (0.02 + (y / 2.4) * 0.6) * 1.015
-    const th = 2.3 - 1.1 * f
-    seamPts.push(new THREE.Vector3(Math.cos(th) * r, y, Math.sin(th) * r))
+    const y = 2.22 - 2.05 * f
+    const x = -0.58 + 0.56 * Math.pow(f, 1.4)
+    seamPts.push(new THREE.Vector3(x, y, 0.13))
   }
-  const seamMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seamPts), 32, 0.03, 8), seamMat)
+  const seamMesh = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(seamPts), 32, 0.028, 8), seamMat)
   seamMesh.castShadow = true
   // 深色小尖头
   const tipMesh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), tipMat)
-  tipMesh.scale.set(1, 1.5, 1)
+  tipMesh.scale.set(1, 1.5, 0.7)
   tipMesh.position.y = 0.08
-  foldedGroup.add(coneMesh, rimMesh, innerDisc, seamMesh, tipMesh)
-  foldedGroup.rotation.x = 0.1
+  foldedGroup.add(coneMesh, rimMesh, seamMesh, tipMesh)
+  foldedGroup.rotation.x = -0.28
   foldedGroup.visible = false
   crepeGroup.add(foldedGroup)
 
@@ -688,7 +713,7 @@ const panVisuals = PAN_X.map((x, i) => makePanVisual(x, PAN_Z, [-0.3, 0, 0.3][i]
 
 function rebuildToppings(vi: PanVisual, ids: IngredientId[], folded: boolean) {
   vi.toppingGroup.clear()
-  vi.toppingGroup.rotation.x = folded ? 0.1 : 0
+  vi.toppingGroup.rotation.x = folded ? -0.28 : 0
   vi.toppingGroup.scale.setScalar(1)
   ids.forEach((id) => {
     vi.toppingGroup.add(folded ? buildFoldedTopping(id) : buildTopping(id))
@@ -810,7 +835,7 @@ function resetPan(i: number) {
   vi.flatMesh.visible = true
   vi.flatMesh.scale.set(1, 1, 1)
   vi.foldedGroup.visible = false
-  vi.foldedGroup.rotation.set(0.1, 0, 0)
+  vi.foldedGroup.rotation.set(-0.28, 0, 0)
   vi.foldedGroup.scale.setScalar(1)
   vi.spreader.visible = false
   vi.toppingGroup.rotation.x = 0
@@ -1056,12 +1081,12 @@ function renderOrdersEmpty() {
   }
 }
 
-/* 单日内逐步解锁配方：开局简单单，30s 后咸口，60s 后全部 + VIP */
+/* 单日内逐步解锁配方：开局简单单（含单馅快单），30s 后咸口，120s 后解锁三馅豪华单（VIP 30s 后出现） */
 function pickRecipeId(): string {
   const pool = elapsed < 30
-    ? ['plain', 'banana_choc', 'straw_cream']
-    : elapsed < 60
-      ? ['plain', 'banana_choc', 'straw_cream', 'ham_cheese', 'choc_straw']
+    ? ['plain', 'banana_choc', 'straw_cream', 'choc', 'strawberry']
+    : elapsed < 120
+      ? ['plain', 'banana_choc', 'straw_cream', 'ham_cheese', 'choc_straw', 'choc', 'strawberry']
       : RECIPES.map((r) => r.id)
   return pool[Math.floor(Math.random() * pool.length)]
 }
@@ -1309,7 +1334,7 @@ canvas.addEventListener('pointermove', (e: PointerEvent) => {
     vi.crepeGroup.position.y = 0.26 + lift * 0.5
     vi.crepeGroup.rotation.z = -lift * 0.12
     dragGhost.hidden = false
-    dragGhost.textContent = '🧇'
+    if (!dragGhost.querySelector('img')) dragGhost.innerHTML = `<img src="${CREPE_ICON_URL}" alt="" class="ghost-icon">`
     dragGhost.style.left = `${e.clientX}px`
     dragGhost.style.top = `${e.clientY - 14}px`
     const oid = orderAt(e.clientX, e.clientY)
@@ -1343,7 +1368,7 @@ canvas.addEventListener('pointerup', (e: PointerEvent) => {
     const oid = orderAt(e.clientX, e.clientY)
     const order = oid >= 0 ? orders.find((o) => o.id === oid) : undefined
     if (order) serveDrag(pan, order)
-    else setHint('把饼拖到上方对应的顾客订单上松手 🧇')
+    else setHint('把饼拖到上方对应的顾客订单上松手')
     return
   }
   if (tr.swiped) tryFold(pan)
@@ -1580,7 +1605,7 @@ function updatePan(i: number, dt: number, now: number) {
     } else if (a.kind === 'fold') {
       // 平饼卷起成三角甜筒：由平躺转到竖立筒口朝向镜头
       const e = 1 - Math.pow(1 - k, 3)
-      const rot = -1.15 + (0.1 + 1.15) * e
+      const rot = -1.15 + (-0.28 + 1.15) * e
       const fs = 0.55 + 0.45 * e
       if (k >= 0.38 && vi.flatMesh.visible) {
         vi.flatMesh.visible = false
@@ -1605,9 +1630,9 @@ function updatePan(i: number, dt: number, now: number) {
       vi.toppingGroup.scale.setScalar(1)
       vi.flatMesh.scale.set(1, 1, 1)
       vi.spreader.visible = false
-      vi.foldedGroup.rotation.x = 0.1
+      vi.foldedGroup.rotation.x = -0.28
       vi.foldedGroup.scale.setScalar(1)
-      vi.toppingGroup.rotation.x = vi.foldedGroup.visible ? 0.1 : 0
+      vi.toppingGroup.rotation.x = vi.foldedGroup.visible ? -0.28 : 0
     }
   }
 

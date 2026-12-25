@@ -191,6 +191,9 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
   padding: 26px 22px; width: 100%; max-width: 340px; text-align: center;
 }
 .logo { font-size: 54px; animation: bounce 1.2s infinite alternate; }
+.logo-img { height: 78px; width: auto; display: block; margin: 0 auto; filter: drop-shadow(0 4px 8px rgba(120,72,20,.35)); }
+.inline-icon { height: 1.3em; width: auto; vertical-align: -0.32em; }
+.ghost-icon { height: 40px; width: auto; display: block; pointer-events: none; }
 @keyframes bounce { from { transform: translateY(0) rotate(-3deg);} to { transform: translateY(-8px) rotate(3deg);} }
 .card h1 { font-size: 30px; font-weight: 900; letter-spacing: 2px; margin-top: 2px; }
 .sub { font-size: 11px; font-weight: 800; color: #b07a3e; letter-spacing: 3px; margin: 4px 0 14px; }
